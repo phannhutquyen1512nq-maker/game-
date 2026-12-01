@@ -1,0 +1,439 @@
+
+import {
+  Scene,
+  Mesh,
+  MeshBuilder,
+  Vector3,
+  Color3,
+  Color4,
+  PBRMaterial,
+  StandardMaterial,
+  PointLight,
+  HemisphericLight,
+  DirectionalLight,
+  ShadowGenerator
+} from "@babylonjs/core";
+
+type HeightFunction = (x: number, z: number) => number;
+
+export function enhanceWorld(
+  scene: Scene,
+  terrainHeight: HeightFunction,
+  shadows?: ShadowGenerator
+) {
+  // Bộ tạo số ngẫu nhiên cố định để cảnh không thay đổi mỗi lần chạy
+  let seed = 2026;
+
+  function random() {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  }
+
+  // =====================================
+  // 1. VẬT LIỆU THẾ GIỚI
+  // =====================================
+
+  const stone = new PBRMaterial("ancientStone", scene);
+  stone.albedoColor = new Color3(0.25, 0.27, 0.30);
+  stone.roughness = 0.95;
+
+  const darkStone = new PBRMaterial("darkStone", scene);
+  darkStone.albedoColor = new Color3(0.10, 0.12, 0.16);
+  darkStone.roughness = 0.9;
+
+  const wood = new PBRMaterial("ancientWood", scene);
+  wood.albedoColor = new Color3(0.22, 0.11, 0.065);
+  wood.roughness = 0.8;
+
+  const bambooMaterial = new PBRMaterial("bambooMaterial", scene);
+  bambooMaterial.albedoColor = new Color3(0.19, 0.31, 0.17);
+  bambooMaterial.roughness = 0.85;
+
+  const leafMaterial = new PBRMaterial("darkLeaves", scene);
+  leafMaterial.albedoColor = new Color3(0.045, 0.15, 0.10);
+  leafMaterial.roughness = 0.9;
+
+  const roofMaterial = new PBRMaterial("templeRoof", scene);
+  roofMaterial.albedoColor = new Color3(0.12, 0.16, 0.20);
+  roofMaterial.metallic = 0.35;
+  roofMaterial.roughness = 0.65;
+
+  const goldMaterial = new PBRMaterial("oldGold", scene);
+  goldMaterial.albedoColor = new Color3(0.65, 0.42, 0.15);
+  goldMaterial.metallic = 0.75;
+  goldMaterial.roughness = 0.35;
+
+  const lanternMaterial = new StandardMaterial(
+    "spiritLanternMaterial",
+    scene
+  );
+
+  lanternMaterial.diffuseColor = new Color3(0.15, 0.65, 0.95);
+  lanternMaterial.emissiveColor = new Color3(0.05, 0.45, 0.9);
+
+  const moonMaterial = new StandardMaterial("moonMaterial", scene);
+  moonMaterial.emissiveColor = new Color3(0.35, 0.55, 0.85);
+  moonMaterial.diffuseColor = new Color3(0.2, 0.3, 0.5);
+
+  // =====================================
+  // 2. NÚI ĐÁ PHƯƠNG ĐÔNG
+  // =====================================
+
+  for (let i = 0; i < 16; i++) {
+    const angle = (i / 16) * Math.PI * 2;
+    const radius = 85 + random() * 35;
+
+    const x = Math.cos(angle) * radius;
+    const z = Math.sin(angle) * radius;
+
+    const height = 25 + random() * 35;
+    const width = 12 + random() * 18;
+
+    const mountain = MeshBuilder.CreateCylinder(
+      "distantMountain",
+      {
+        height,
+        diameterTop: 1 + random() * 5,
+        diameterBottom: width,
+        tessellation: 7
+      },
+      scene
+    );
+
+    mountain.position.set(
+      x,
+      terrainHeight(
+        Math.max(-80, Math.min(80, x)),
+        Math.max(-80, Math.min(80, z))
+      ) + height / 2 - 3,
+      z
+    );
+
+    mountain.rotation.z = (random() - 0.5) * 0.25;
+    mountain.rotation.x = (random() - 0.5) * 0.2;
+    mountain.material = darkStone;
+
+    mountain.receiveShadows = true;
+    shadows?.addShadowCaster(mountain);
+  }
+
+  // =====================================
+  // 3. RỪNG TRÚC
+  // =====================================
+
+  function createBamboo(x: number, z: number) {
+    const groundY = terrainHeight(x, z);
+    const height = 5 + random() * 5;
+
+    const trunk = MeshBuilder.CreateCylinder(
+      "bambooTrunk",
+      {
+        height,
+        diameterTop: 0.16,
+        diameterBottom: 0.23,
+        tessellation: 7
+      },
+      scene
+    );
+
+    trunk.position.set(x, groundY + height / 2, z);
+    trunk.material = bambooMaterial;
+
+    shadows?.addShadowCaster(trunk);
+
+    // Đốt trúc
+    for (let i = 1; i <= 4; i++) {
+      const ring = MeshBuilder.CreateCylinder(
+        "bambooJoint",
+        {
+          height: 0.08,
+          diameter: 0.25,
+          tessellation: 7
+        },
+        scene
+      );
+
+      ring.position.set(
+        x,
+        groundY + (height / 5) * i,
+        z
+      );
+
+      ring.material = wood;
+    }
+
+    // Lá trúc
+    for (let i = 0; i < 5; i++) {
+      const leaf = MeshBuilder.CreateSphere(
+        "bambooLeaf",
+        { diameter: 1, segments: 5 },
+        scene
+      );
+
+      leaf.position.set(
+        x + (random() - 0.5) * 1.8,
+        groundY + height - 0.5 + random() * 1.5,
+        z + (random() - 0.5) * 1.8
+      );
+
+      leaf.scaling.set(0.25, 1.2, 0.18);
+      leaf.rotation.z = (random() - 0.5) * 1.5;
+      leaf.rotation.x = random() * 1.5;
+      leaf.material = leafMaterial;
+    }
+  }
+
+  // Tạo nhiều cụm rừng trúc
+  for (let cluster = 0; cluster < 9; cluster++) {
+    const centerX = (random() - 0.5) * 125;
+    const centerZ = (random() - 0.5) * 125;
+
+    if (Math.sqrt(centerX * centerX + centerZ * centerZ) < 24) {
+      continue;
+    }
+
+    for (let i = 0; i < 12; i++) {
+      const x = centerX + (random() - 0.5) * 15;
+      const z = centerZ + (random() - 0.5) * 15;
+      createBamboo(x, z);
+    }
+  }
+
+  // =====================================
+  // 4. CỔ TỰ PHƯƠNG ĐÔNG
+  // =====================================
+
+  function createTemple(x: number, z: number) {
+    const y = terrainHeight(x, z);
+
+    // Nền đá
+    const foundation = MeshBuilder.CreateBox(
+      "templeFoundation",
+      {
+        width: 22,
+        height: 1.4,
+        depth: 17
+      },
+      scene
+    );
+
+    foundation.position.set(x, y + 0.7, z);
+    foundation.material = stone;
+
+    // Thân đền
+    const body = MeshBuilder.CreateBox(
+      "templeBody",
+      {
+        width: 15,
+        height: 9,
+        depth: 11
+      },
+      scene
+    );
+
+    body.position.set(x, y + 6, z);
+    body.material = wood;
+
+    shadows?.addShadowCaster(body);
+
+    // Cửa chính
+    const door = MeshBuilder.CreateBox(
+      "templeDoor",
+      {
+        width: 3.5,
+        height: 5,
+        depth: 0.4
+      },
+      scene
+    );
+
+    door.position.set(x, y + 3.9, z - 5.7);
+    door.material = darkStone;
+
+    // Hai tầng mái
+    for (let level = 0; level < 2; level++) {
+      const roof = MeshBuilder.CreateCylinder(
+        "templeRoof",
+        {
+          height: 1.2,
+          diameterTop: 9 - level * 2,
+          diameterBottom: 20 - level * 2,
+          tessellation: 4
+        },
+        scene
+      );
+
+      roof.rotation.y = Math.PI / 4;
+      roof.position.set(
+        x,
+        y + 11 + level * 3.5,
+        z
+      );
+
+      roof.material = roofMaterial;
+      shadows?.addShadowCaster(roof);
+    }
+
+    // Chóp mái
+    const peak = MeshBuilder.CreateCylinder(
+      "templePeak",
+      {
+        height: 4,
+        diameterTop: 0,
+        diameterBottom: 1.2,
+        tessellation: 4
+      },
+      scene
+    );
+
+    peak.position.set(x, y + 17, z);
+    peak.material = goldMaterial;
+  }
+
+  // Đặt đền về phía bắc đảo
+  createTemple(35, -35);
+
+  // =====================================
+  // 5. ĐÈN LỒNG MA THUẬT
+  // =====================================
+
+  function createLantern(x: number, z: number) {
+    const y = terrainHeight(x, z);
+
+    const pole = MeshBuilder.CreateCylinder(
+      "lanternPole",
+      {
+        height: 3.5,
+        diameter: 0.18
+      },
+      scene
+    );
+
+    pole.position.set(x, y + 1.75, z);
+    pole.material = wood;
+
+    const lamp = MeshBuilder.CreateBox(
+      "spiritLantern",
+      {
+        width: 1.1,
+        height: 1.5,
+        depth: 1.1
+      },
+      scene
+    );
+
+    lamp.position.set(x, y + 4, z);
+    lamp.material = lanternMaterial;
+
+    const light = new PointLight(
+      "lanternLight",
+      new Vector3(x, y + 4, z),
+      scene
+    );
+
+    light.diffuse = new Color3(0.15, 0.55, 1);
+    light.intensity = 1.5;
+    light.range = 16;
+
+    return { pole, lamp, light };
+  }
+
+  createLantern(27, -25);
+  createLantern(43, -25);
+  createLantern(27, -43);
+  createLantern(43, -43);
+
+  // =====================================
+  // 6. HỒ NƯỚC MA THUẬT
+  // =====================================
+
+  const water = MeshBuilder.CreateGround(
+    "spiritLake",
+    {
+      width: 24,
+      height: 17,
+      subdivisions: 2
+    },
+    scene
+  );
+
+  water.position.set(
+    -35,
+    terrainHeight(-35, 25) + 0.2,
+    25
+  );
+
+  const waterMaterial = new PBRMaterial(
+    "spiritWaterMaterial",
+    scene
+  );
+
+  waterMaterial.albedoColor = new Color3(0.025, 0.12, 0.19);
+  waterMaterial.emissiveColor = new Color3(0.01, 0.09, 0.16);
+  waterMaterial.metallic = 0.35;
+  waterMaterial.roughness = 0.18;
+  waterMaterial.alpha = 0.88;
+
+  water.material = waterMaterial;
+
+  // =====================================
+  // 7. ĐẢO BAY XA
+  // =====================================
+
+  for (let i = 0; i < 5; i++) {
+    const angle = (i / 5) * Math.PI * 2;
+    const radius = 125 + random() * 25;
+
+    const island = MeshBuilder.CreateCylinder(
+      "distantFloatingIsland",
+      {
+        height: 15 + random() * 10,
+        diameterTop: 22 + random() * 8,
+        diameterBottom: 5,
+        tessellation: 8
+      },
+      scene
+    );
+
+    island.position.set(
+      Math.cos(angle) * radius,
+      35 + random() * 30,
+      Math.sin(angle) * radius
+    );
+
+    island.rotation.z = (random() - 0.5) * 0.3;
+    island.material = darkStone;
+  }
+
+  // =====================================
+  // 8. MẶT TRĂNG
+  // =====================================
+
+  const moon = MeshBuilder.CreateSphere(
+    "skyMoon",
+    {
+      diameter: 25,
+      segments: 24
+    },
+    scene
+  );
+
+  moon.position.set(-85, 115, 120);
+  moon.material = moonMaterial;
+
+  // =====================================
+  // 9. ÁNH SÁNG BẦU KHÔNG KHÍ
+  // =====================================
+
+  scene.fogMode = Scene.FOGMODE_EXP2;
+  scene.fogDensity = 0.0022;
+  scene.fogColor = new Color3(0.24, 0.30, 0.39);
+
+  scene.clearColor = new Color4(0.12, 0.16, 0.24, 1);
+
+  return {
+    templePosition: new Vector3(35, terrainHeight(35, -35), -35),
+    water,
+    moon
+  };
+}
